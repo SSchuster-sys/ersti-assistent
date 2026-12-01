@@ -11,33 +11,11 @@ Für jede Einführungswoche fallen dieselben ca. 12 Aufgaben an: Räume buchen, 
 Jede Aufgabe hat eine feste Vorlaufzeit relativ zum Starttermin (z. B. "70 Tage vorher Raum buchen").
 Bisher hing das an Erinnerung und alten Mails. Fristen gingen unter, Texte wurden jedes Semester neu geschrieben.
 
-## Lösung im Überblick
+## Lösung im Überblick (BPMN)
 
-```mermaid
-flowchart LR
-    T[Recurrence<br/>täglich 07:30] --> L[List rows<br/>Tasks mit Status Planned]
-    L --> A{Apply to each}
-    A --> G[Get a row by ID<br/>zugehöriges Event]
-    G --> D[Due Date berechnen<br/>Start + Offset days]
-    D --> C{Fällig in<br/>≤ 7 Tagen?}
-    C -- ja --> M[Message anlegen]
-    M --> E[Entwurf aus Vorlage<br/>Platzhalter ersetzen]
-    E --> U[Task updaten<br/>Status Due, Draft, Due date]
-    C -- nein --> A
-    subgraph Catch [Scope Catch, läuft nur bei Fehler]
-      F[fehlgeschlagene Action finden] --> N[Fehlermeldung mit Lauf-Link] --> X[Terminate Failed]
-    end
-```
+![Prozess Flow 1 als BPMN Diagramm](docs/flow_bpmn.svg)
 
-## Datenmodell (Dataverse, Solution `Ersti`, Präfix `ersti`)
-
-| Tabelle | Zweck | Wichtige Spalten |
-|---|---|---|
-| **Event** | Eine Einführungswoche | `ersti_start` (Date only), `ersti_semester`, `ersti_phase` (Choice: Running, Planned, Done) |
-| **Task** | Wiederkehrende Aufgabe | `ersti_event` (Lookup auf Event), `ersti_offsetdays` (z. B. -70), `ersti_type` (Mail, Booking, Shopping, Other), `ersti_taskstatus` (Planned, Due, Draft ready, Done), `ersti_template`, `ersti_draft`, `ersti_duedate`, `ersti_ownerrole` |
-| **Message** | Protokoll aller Meldungen des Flows, inkl. Fehlermeldungen | `ersti_name` |
-
-Beispieldaten: [`data/Task_Seed_EET_SoSe27.csv`](data/Task_Seed_EET_SoSe27.csv) (Zuständigkeiten nur als Rollen).
+Die Datenspeicher sind die drei Dataverse Tabellen der Solution `Ersti` (Präfix `ersti`): **Event** (eine Einführungswoche mit Starttermin), **Task** (wiederkehrende Aufgabe mit Abstand in Tagen, Vorlage und Status) und **Message** (Protokoll aller Meldungen des Flows). Beispieldaten: [`data/Task_Seed_EET_SoSe27.csv`](data/Task_Seed_EET_SoSe27.csv).
 
 ## Designentscheidungen
 
@@ -50,22 +28,6 @@ Beispieldaten: [`data/Task_Seed_EET_SoSe27.csv`](data/Task_Seed_EET_SoSe27.csv) 
 7. **Fehler werden gemeldet, nicht verschwiegen.** Try/Catch mit zwei Scopes: Catch läuft nur, wenn Try fehlschlägt (*Configure run after: has failed*), sucht über `result('Try')` und `Filter array` die fehlgeschlagene Action, schreibt Name, Fehlertext und einen direkten Link zum Lauf in die Message-Tabelle und beendet den Lauf mit *Terminate: Failed*, damit er in der Run History rot bleibt.
 8. **Alles in einer Solution.** Tabellen, Flow und Connection Reference liegen in der Solution `Ersti` und sind als Ganzes exportierbar (ALM: Dev, Test, Prod).
 
-## Kernausdrücke
-
-```text
-# Fälligkeitsdatum
-addDays(outputs('Get_a_row_by_ID')?['body/ersti_start'],
-        items('Apply_to_each')?['ersti_offsetdays'], 'yyyy-MM-dd')
-
-# Bedingung: fällig in den nächsten 7 Tagen (ISO Datum ist als Text sortierbar)
-lessOrEquals(outputs('Due_Date'), formatDateTime(addDays(utcNow(), 7), 'yyyy-MM-dd'))
-
-# Entwurf aus Vorlage
-replace(replace(items('Apply_to_each')?['ersti_template'],
-  '{{EET_START}}', formatDateTime(outputs('Get_a_row_by_ID')?['body/ersti_start'], 'dd.MM.yyyy')),
-  '{{SEMESTER}}', outputs('Get_a_row_by_ID')?['body/ersti_semester'])
-```
-
 ## Repository
 
 ```text
@@ -75,6 +37,7 @@ solution/src/                     entpackter Inhalt zum Lesen im Browser
   customizations.xml              Tabellen, Spalten, Choices
   solution.xml                    Solution Manifest
 data/Task_Seed_EET_SoSe27.csv     Beispielaufgaben
+docs/flow_bpmn.svg                BPMN Diagramm
 docs/screenshots/                 Screenshots des Flows
 ```
 
