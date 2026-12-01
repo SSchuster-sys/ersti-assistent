@@ -1,0 +1,261 @@
+{
+  "properties": {
+    "connectionReferences": {
+      "shared_commondataserviceforapps": {
+        "runtimeSource": "embedded",
+        "connection": {
+          "connectionReferenceLogicalName": "ersti_sharedcommondataserviceforapps_4a20b"
+        },
+        "api": {
+          "name": "shared_commondataserviceforapps"
+        }
+      }
+    },
+    "definition": {
+      "$schema": "https://schema.management.azure.com/providers/Microsoft.Logic/schemas/2016-06-01/workflowdefinition.json#",
+      "contentVersion": "1.0.0.0",
+      "parameters": {
+        "$connections": {
+          "defaultValue": {},
+          "type": "Object"
+        },
+        "$authentication": {
+          "defaultValue": {},
+          "type": "SecureObject"
+        }
+      },
+      "triggers": {
+        "Recurrence": {
+          "recurrence": {
+            "frequency": "Day",
+            "interval": 1,
+            "startTime": "2026-11-29T06:30:00Z"
+          },
+          "evaluatedRecurrence": {
+            "frequency": "Day",
+            "interval": 1,
+            "startTime": "2026-11-29T06:30:00Z"
+          },
+          "metadata": {
+            "operationMetadataId": "d101d76d-57c1-4b18-bdd4-bee82ce4e2df"
+          },
+          "type": "Recurrence"
+        }
+      },
+      "actions": {
+        "Try": {
+          "actions": {
+            "List_rows": {
+              "runAfter": {},
+              "metadata": {
+                "operationMetadataId": "accd0ea2-9b3e-4163-b65c-ba7004bee2cf"
+              },
+              "type": "OpenApiConnection",
+              "inputs": {
+                "host": {
+                  "connectionName": "shared_commondataserviceforapps",
+                  "operationId": "ListRecords",
+                  "apiId": "/providers/Microsoft.PowerApps/apis/shared_commondataserviceforapps"
+                },
+                "parameters": {
+                  "entityName": "ersti_tasks",
+                  "$filter": "ersti_taskstatus eq 182510000"
+                },
+                "authentication": "@parameters('$authentication')"
+              }
+            },
+            "Apply_to_each": {
+              "foreach": "@outputs('List_rows')?['body/value']",
+              "actions": {
+                "Get_a_row_by_ID": {
+                  "runAfter": {},
+                  "metadata": {
+                    "operationMetadataId": "5bd3dbd3-3202-462b-9616-bd28399cdf09"
+                  },
+                  "type": "OpenApiConnection",
+                  "inputs": {
+                    "host": {
+                      "connectionName": "shared_commondataserviceforapps",
+                      "operationId": "GetItem",
+                      "apiId": "/providers/Microsoft.PowerApps/apis/shared_commondataserviceforapps"
+                    },
+                    "parameters": {
+                      "entityName": "ersti_events",
+                      "recordId": "@items('Apply_to_each')?['_ersti_event_value']"
+                    },
+                    "authentication": "@parameters('$authentication')"
+                  }
+                },
+                "Due_Date": {
+                  "runAfter": {
+                    "Get_a_row_by_ID": [
+                      "Succeeded"
+                    ]
+                  },
+                  "metadata": {
+                    "operationMetadataId": "fb71a507-ba6a-47aa-a6ed-254becd7e011"
+                  },
+                  "type": "Compose",
+                  "inputs": "@addDays(outputs('Get_a_row_by_ID')?['body/ersti_start'], items('Apply_to_each')?['ersti_offsetdays'], 'yyyy-MM-dd')"
+                },
+                "Condition": {
+                  "actions": {
+                    "Add_a_new_row": {
+                      "runAfter": {},
+                      "metadata": {
+                        "operationMetadataId": "a478d610-db93-481a-ba14-27e50ce13385"
+                      },
+                      "type": "OpenApiConnection",
+                      "inputs": {
+                        "host": {
+                          "connectionName": "shared_commondataserviceforapps",
+                          "operationId": "CreateRecord",
+                          "apiId": "/providers/Microsoft.PowerApps/apis/shared_commondataserviceforapps"
+                        },
+                        "parameters": {
+                          "entityName": "ersti_messages",
+                          "item/ersti_name": "@concat(items('Apply_to_each')?['ersti_title'], ' fällig am ', formatDateTime(outputs('Due_Date'), 'dd.MM.yyyy'))"
+                        },
+                        "authentication": "@parameters('$authentication')"
+                      }
+                    },
+                    "Update_a_row": {
+                      "runAfter": {
+                        "Draft": [
+                          "Succeeded"
+                        ]
+                      },
+                      "metadata": {
+                        "operationMetadataId": "08826601-d7bb-4d34-aadc-5bc5bf9da6a8"
+                      },
+                      "type": "OpenApiConnection",
+                      "inputs": {
+                        "host": {
+                          "connectionName": "shared_commondataserviceforapps",
+                          "operationId": "UpdateOnlyRecord",
+                          "apiId": "/providers/Microsoft.PowerApps/apis/shared_commondataserviceforapps"
+                        },
+                        "parameters": {
+                          "entityName": "ersti_tasks",
+                          "recordId": "@items('Apply_to_each')?['ersti_taskid']",
+                          "item/ersti_draft": "@outputs('Draft')",
+                          "item/ersti_duedate": "@outputs('Due_Date')",
+                          "item/ersti_taskstatus": 182510001
+                        },
+                        "authentication": "@parameters('$authentication')"
+                      }
+                    },
+                    "Draft": {
+                      "runAfter": {
+                        "Add_a_new_row": [
+                          "Succeeded"
+                        ]
+                      },
+                      "metadata": {
+                        "operationMetadataId": "b56655a8-99be-4b7a-8831-d54baeccbc50"
+                      },
+                      "type": "Compose",
+                      "inputs": "@replace(replace(items('Apply_to_each')?['ersti_template'], '{{EET_START}}', formatDateTime(outputs('Get_a_row_by_ID')?['body/ersti_start'], 'dd.MM.yyyy')), '{{SEMESTER}}', outputs('Get_a_row_by_ID')?['body/ersti_semester'])"
+                    }
+                  },
+                  "runAfter": {
+                    "Due_Date": [
+                      "Succeeded"
+                    ]
+                  },
+                  "expression": {
+                    "lessOrEquals": [
+                      "@outputs('Due_Date')",
+                      "@formatDateTime(addDays(utcNow(), 7), 'yyyy-MM-dd')"
+                    ]
+                  },
+                  "metadata": {
+                    "operationMetadataId": "7c64caef-f52d-4362-be45-390ba6d2316a"
+                  },
+                  "type": "If"
+                }
+              },
+              "runAfter": {
+                "List_rows": [
+                  "Succeeded"
+                ]
+              },
+              "metadata": {
+                "operationMetadataId": "a4c1de7e-bf96-49db-ac0a-0c515b86c3d5"
+              },
+              "type": "Foreach"
+            }
+          },
+          "runAfter": {},
+          "metadata": {
+            "operationMetadataId": "a3f3300e-6b03-4a87-be1e-6671a0c74cd2"
+          },
+          "type": "Scope"
+        },
+        "Catch": {
+          "actions": {
+            "Filter_array": {
+              "runAfter": {},
+              "metadata": {
+                "operationMetadataId": "81d4094f-542c-4cde-803c-80e114387b0e"
+              },
+              "type": "Query",
+              "inputs": {
+                "from": "@result('Try')",
+                "where": "@equals('item()?[''status'']', 'Failed')"
+              }
+            },
+            "Add_a_new_row_2": {
+              "runAfter": {
+                "Filter_array": [
+                  "Succeeded"
+                ]
+              },
+              "metadata": {
+                "operationMetadataId": "72577b3a-f8fa-4ec7-b9a7-0bf5f86ac477"
+              },
+              "type": "OpenApiConnection",
+              "inputs": {
+                "host": {
+                  "connectionName": "shared_commondataserviceforapps",
+                  "operationId": "CreateRecord",
+                  "apiId": "/providers/Microsoft.PowerApps/apis/shared_commondataserviceforapps"
+                },
+                "parameters": {
+                  "entityName": "ersti_messages",
+                  "item/ersti_name": "@concat('FEHLER Flow 1 am ', formatDateTime(utcNow(), 'dd.MM.yyyy HH:mm'), ' in ', first(body('Filter_array'))?['name'], ': ', first(body('Filter_array'))?['error']?['message'], ' Lauf: https://make.powerautomate.com/environments/', workflow()?['tags']?['environmentName'], '/flows/', workflow()?['name'], '/runs/', workflow()?['run']?['name'])"
+                },
+                "authentication": "@parameters('$authentication')"
+              }
+            },
+            "Terminate": {
+              "runAfter": {
+                "Add_a_new_row_2": [
+                  "Succeeded"
+                ]
+              },
+              "metadata": {
+                "operationMetadataId": "33376fb6-c1bc-4ae2-8bd5-1901832d0f3b"
+              },
+              "type": "Terminate",
+              "inputs": {
+                "runStatus": "Failed"
+              }
+            }
+          },
+          "runAfter": {
+            "Try": [
+              "Failed"
+            ]
+          },
+          "metadata": {
+            "operationMetadataId": "d28f7cd4-c6d9-4f3d-a0d0-fb79f0617e4c"
+          },
+          "type": "Scope"
+        }
+      }
+    },
+    "templateName": ""
+  },
+  "schemaVersion": "1.0.0.0"
+}
